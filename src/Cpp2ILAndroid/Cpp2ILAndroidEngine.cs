@@ -2,6 +2,8 @@ using AssetRipper.Primitives;
 using Cpp2IL.Core;
 using Cpp2IL.Core.Api;
 using Cpp2IL.Core.OutputFormats;
+using Cpp2IL.Core.InstructionSets;
+using LibCpp2IL;
 
 namespace Cpp2ILAndroid;
 
@@ -9,6 +11,7 @@ public static class Cpp2ILAndroidEngine
 {
     private static readonly object Sync = new();
     private static bool _formatRegistered;
+    private static bool _armV8Registered;
 
     public static void Generate(byte[] nativeBinary, byte[] globalMetadata, string unityVersionText, string outputDirectory)
     {
@@ -22,6 +25,15 @@ public static class Cpp2ILAndroidEngine
         lock (Sync)
         {
             Directory.CreateDirectory(outputDirectory);
+
+            // O Cpp2IL não regista automaticamente os handlers quando é usado
+            // diretamente como biblioteca. Registar ARM64 antes de analisar o ELF.
+            if (!_armV8Registered)
+            {
+                InstructionSetRegistry.RegisterInstructionSet<NewArmV8InstructionSet>(DefaultInstructionSets.ARM_V8);
+                _armV8Registered = true;
+            }
+
             Cpp2IlApi.InitializeLibCpp2Il(nativeBinary, globalMetadata, unityVersion);
             if (!_formatRegistered)
             {
