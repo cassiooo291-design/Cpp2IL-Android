@@ -4,6 +4,8 @@ using Android.OS;
 using Android.Views;
 using Android.Widget;
 using System.IO.Compression;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace Cpp2ILAndroid;
 
@@ -82,12 +84,13 @@ public sealed class MainActivity : Activity
         versionLabel.SetTextColor(Android.Graphics.Color.White);
         versionLabel.SetPadding(0, 12, 0, 4);
         content.AddView(versionLabel);
-        _unityVersion = new EditText(this) { Hint = "2021.3.18f1", SingleLine = true };
+        _unityVersion = new EditText(this) { Hint = "2021.3.18f1" };
+        _unityVersion.SetSingleLine(true);
         _unityVersion.SetTextColor(Android.Graphics.Color.White);
         _unityVersion.SetHintTextColor(Android.Graphics.Color.Gray);
         content.AddView(_unityVersion);
 
-        AddButton(content, "Gerar DLLs", GenerateDlls);
+        AddButton(content, "Gerar DLLs", async () => await ValidateInputs());
         _status = new TextView(this) { Text = "À espera de ficheiros.", TextSize = 14 };
         _status.SetTextColor(Android.Graphics.Color.Rgb(120, 210, 170));
         _status.SetPadding(0, 18, 0, 12);
@@ -128,7 +131,8 @@ public sealed class MainActivity : Activity
 
     void AddButton(LinearLayout parent, string text, Action action)
     {
-        var button = new Button(this) { Text = text, AllCaps = false };
+        var button = new Button(this) { Text = text };
+        button.SetAllCaps(false);
         button.Click += (_, _) => action();
         parent.AddView(button);
     }
@@ -173,7 +177,7 @@ public sealed class MainActivity : Activity
         _status.Text = "Ficheiro selecionado. Ainda falta executar a análise com o motor.";
     }
 
-    void ValidateInputs()
+    async Task ValidateInputs()
     {
         if (string.IsNullOrWhiteSpace(_unityVersion.Text) ||
             !AssetRipper.Primitives.UnityVersion.TryParse(_unityVersion.Text.Trim(), out _, out _))
