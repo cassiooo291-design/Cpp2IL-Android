@@ -28,7 +28,7 @@ public sealed class MainActivity : Activity
     string? _metadataUri;
     string? _nativeUri;
 
-    public override void OnCreate(Bundle? savedInstanceState)
+    protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
 
