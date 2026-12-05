@@ -1,0 +1,34 @@
+name: Android build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obter código
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Instalar workload Android
+        run: dotnet workload install android
+
+      - name: Compilar aplicação
+        run: dotnet build src/Cpp2ILAndroid/Cpp2ILAndroid.csproj -c Release
+
+      - name: Guardar APK, se produzido
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpp2il-android-build
+          path: |
+            src/Cpp2ILAndroid/bin/Release/net10.0-android/**/*.apk
+          if-no-files-found: warn
