@@ -3,6 +3,7 @@ using Android.Content;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
+using System.IO.Compression;
 
 namespace Cpp2ILAndroid;
 
@@ -23,6 +24,7 @@ public sealed class MainActivity : Activity
     TextView _metadataValue = null!;
     TextView _nativeValue = null!;
     TextView _status = null!;
+    EditText _unityVersion = null!;
 
     string? _apkUri;
     string? _metadataUri;
@@ -76,7 +78,16 @@ public sealed class MainActivity : Activity
         note.SetPadding(0, 0, 0, 16);
         content.AddView(note);
 
-        AddButton(content, "Verificar ficheiros", ValidateInputs);
+        var versionLabel = new TextView(this) { Text = "Versão Unity (ex.: 2021.3.18f1)", TextSize = 14 };
+        versionLabel.SetTextColor(Android.Graphics.Color.White);
+        versionLabel.SetPadding(0, 12, 0, 4);
+        content.AddView(versionLabel);
+        _unityVersion = new EditText(this) { Hint = "2021.3.18f1", SingleLine = true };
+        _unityVersion.SetTextColor(Android.Graphics.Color.White);
+        _unityVersion.SetHintTextColor(Android.Graphics.Color.Gray);
+        content.AddView(_unityVersion);
+
+        AddButton(content, "Gerar DLLs", GenerateDlls);
         _status = new TextView(this) { Text = "À espera de ficheiros.", TextSize = 14 };
         _status.SetTextColor(Android.Graphics.Color.Rgb(120, 210, 170));
         _status.SetPadding(0, 18, 0, 12);
@@ -164,16 +175,65 @@ public sealed class MainActivity : Activity
 
     void ValidateInputs()
     {
-        var hasApk = !string.IsNullOrWhiteSpace(_apkUri);
-        var hasPair = !string.IsNullOrWhiteSpace(_metadataUri) &&
-                      !string.IsNullOrWhiteSpace(_nativeUri);
-
-        if (!hasApk && !hasPair)
+        if (string.IsNullOrWhiteSpace(_unityVersion.Text) ||
+            !AssetRipper.Primitives.UnityVersion.TryParse(_unityVersion.Text.Trim(), out _, out _))
         {
-            _status.Text = "Seleciona um APK ou os dois ficheiros: metadados e biblioteca nativa.";
+            _status.Text = "Indica uma versão Unity válida, por exemplo 2021.3.18f1.";
             return;
         }
 
-        _status.Text = "Seleção registada. Esta versão ainda não executa o motor Cpp2IL.";
+        _status.Text = "A preparar os ficheiros...";
+        try
+        {
+            byte[] metadata;
+            byte[] native;
+            if (!string.IsNullOrWhiteSpace(_apkUri))
+            {
+                using var apkStream = ContentResolver!.OpenInputStream(Android.Net.Uri.Parse(_apkUri))!;
+                using var apkMemory = new MemoryStream();
+                await apkStream.CopyToAsync(apkMemory);
+                using var archive = new ZipArchive(new MemoryStream(apkMemory.ToArray()), ZipArchiveMode.Read);
+                var metadataEntry = archive.Entries.FirstOrDefault(e =>
+                    e.FullName.EndsWith("global-metadata.dat", StringComparison.OrdinalIgnoreCase));
+                var nativeEntry = archive.Entries.FirstOrDefault(e =>
+                    e.FullName.EndsWith("/libil2cpp.so", StringComparison.OrdinalIgnoreCase));
+                if (metadataEntry is null || nativeEntry is null)
+                    throw new InvalidOperationException("Não encontrei global-metadata.dat e libil2cpp.so dentro deste APK.");
+                using var ms = metadataEntry.Open();
+                using var ns = nativeEntry.Open();
+                using var metadataBuffer = new MemoryStream();
+                using var nativeBuffer = new MemoryStream();
+                await ms.CopyToAsync(metadataBuffer);
+                await ns.CopyToAsync(nativeBuffer);
+                metadata = metadataBuffer.ToArray();
+                native = nativeBuffer.ToArray();
+            }
+            else if (!string.IsNullOrWhiteSpace(_metadataUri) && !string.IsNullOrWhiteSpace(_nativeUri))
+            {
+                using var ms = ContentResolver!.OpenInputStream(Android.Net.Uri.Parse(_metadataUri))!;
+                using var ns = ContentResolver!.OpenInputStream(Android.Net.Uri.Parse(_nativeUri))!;
+                using var mb = new MemoryStream();
+                using var nb = new MemoryStream();
+                await ms.CopyToAsync(mb);
+                await ns.CopyToAsync(nb);
+                metadata = mb.ToArray();
+                native = nb.ToArray();
+            }
+            else
+            {
+                _status.Text = "Seleciona um APK ou os dois ficheiros: metadados e biblioteca nativa.";
+                return;
+            }
+
+            var output = Path.Combine(GetExternalFilesDir(Android.OS.Environment.DirectoryDocuments)!.AbsolutePath, "Cpp2IL", "DLLs");
+            Directory.CreateDirectory(output);
+            var versionText = _unityVersion.Text!.Trim();
+            await Task.Run(() => Cpp2ILAndroidEngine.Generate(native, metadata, versionText, output));
+            _status.Text = $"DLLs geradas com sucesso. Pasta: {output}";
+        }
+        catch (Exception ex)
+        {
+            _status.Text = "Falha na geração: " + ex.GetBaseException().Message;
+        }
     }
 }
