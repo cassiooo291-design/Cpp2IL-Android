@@ -8,6 +8,7 @@ namespace Cpp2ILAndroid;
 public static class Cpp2ILAndroidEngine
 {
     private static readonly object Sync = new();
+    private static bool _formatRegistered;
 
     public static void Generate(byte[] nativeBinary, byte[] globalMetadata, string unityVersionText, string outputDirectory)
     {
@@ -22,7 +23,11 @@ public static class Cpp2ILAndroidEngine
         {
             Directory.CreateDirectory(outputDirectory);
             Cpp2IlApi.InitializeLibCpp2Il(nativeBinary, globalMetadata, unityVersion);
-            OutputFormatRegistry.Register<AsmResolverDllOutputFormatDefault>();
+            if (!_formatRegistered)
+            {
+                OutputFormatRegistry.Register<AsmResolverDllOutputFormatDefault>();
+                _formatRegistered = true;
+            }
             var format = OutputFormatRegistry.GetFormat("dll_default");
             format.DoOutput(Cpp2IlApi.CurrentAppContext!, outputDirectory);
         }
